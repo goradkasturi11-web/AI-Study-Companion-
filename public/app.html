@@ -1,0 +1,9 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Study Companion</title><link rel="stylesheet" href="style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script></head><body>
+<div class="app"><nav class="side" id="side"><div class="logo" style="margin-bottom:1rem">🎓 Study Companion</div>
+<button data-v="dashboard">🏠 Dashboard</button><button data-v="subjects">📘 Subjects</button><button data-v="notes">🗒️ Notes</button>
+<button data-v="quizzes">📝 Quizzes</button><button data-v="planner">📅 Planner</button><button data-v="progress">📊 Progress</button>
+<button data-v="assistant">🤖 AI Assistant</button><button onclick="logout()" style="margin-top:auto">🚪 Logout</button></nav>
+<main class="main"><button class="btn ghost menu" onclick="$('#side').classList.toggle('open')">☰ Menu</button><div id="view"></div></main></div>
+<div id="toast"></div><script src="app.js"></script></body></html>

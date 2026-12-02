@@ -1,0 +1,30 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Study Companion</title><link rel="stylesheet" href="style.css"></head><body>
+<div class="nav"><span class="logo">🎓 AI Study Companion</span><div><a href="#features">Features</a> &nbsp; <a href="#how">How it works</a> &nbsp; <a class="btn sm" href="#auth">Login</a></div></div>
+<section class="sec hero"><div><h1>Your entire study life, in one smart workspace.</h1>
+<p class="muted">Organise subjects and notes, build quizzes, plan study sessions, ask an AI tutor, and watch your progress grow.</p>
+<a class="btn" href="#auth" onclick="tab('r')">Get Started</a> <a class="btn ghost" href="#auth" onclick="tab('l')">Login</a></div><div class="ill">📚🧠📈</div></section>
+<section class="sec" id="features"><h2>Everything a student needs</h2><div class="grid">
+<div class="card"><h3>📘 Subjects &amp; Notes</h3><span class="muted">Searchable notes grouped by subject.</span></div>
+<div class="card"><h3>📝 Quizzes</h3><span class="muted">Timed multiple-choice quizzes with automatic scoring.</span></div>
+<div class="card"><h3>📅 Study Planner</h3><span class="muted">Schedule sessions and track their status.</span></div>
+<div class="card"><h3>🤖 AI Assistant</h3><span class="muted">Explanations, summaries and practice questions.</span></div>
+<div class="card"><h3>📊 Analytics</h3><span class="muted">Study time, scores and consistency charts.</span></div></div></section>
+<section class="sec" id="how" style="background:#fff"><h2>How it works</h2><div class="grid steps">
+<div class="card"><b>Sign up</b><br><span class="muted">Create your free account.</span></div>
+<div class="card"><b>Add your subjects</b><br><span class="muted">Notes, quizzes and plans live under them.</span></div>
+<div class="card"><b>Study and track</b><br><span class="muted">See your progress update automatically.</span></div></div></section>
+<section class="sec" id="auth"><div class="card auth"><div class="tabs"><button class="btn" id="tl" onclick="tab('l')">Login</button><button class="btn ghost" id="tr" onclick="tab('r')">Register</button></div>
+<p id="msg" class="muted"></p>
+<form id="fl"><label>Email</label><input name="email" type="email" required><label>Password</label><input name="password" type="password" required><button class="btn">Login</button></form>
+<form id="fr" hidden><label>Full name</label><input name="name" required minlength="2"><label>Email</label><input name="email" type="email" required><label>Password (min 8)</label><input name="password" type="password" minlength="8" required><label>Confirm password</label><input name="confirmPassword" type="password" required><button class="btn">Create account</button></form></div></section>
+<footer>© AI Study Companion · contact@aistudycompanion.example</footer>
+<script>
+if(localStorage.getItem('token'))location='app.html';
+const $=s=>document.querySelector(s);
+function tab(t){$('#fl').hidden=t!='l';$('#fr').hidden=t!='r';$('#tl').className='btn'+(t=='l'?'':' ghost');$('#tr').className='btn'+(t=='r'?'':' ghost')}
+async function post(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const j=await r.json();if(!j.success)throw new Error(j.error);return j.data}
+async function login(b){const d=await post('/api/auth/login',b);localStorage.setItem('token',d.token);localStorage.setItem('name',d.user.name);location='app.html'}
+$('#fl').onsubmit=async e=>{e.preventDefault();try{await login(Object.fromEntries(new FormData(e.target)))}catch(x){$('#msg').textContent=x.message;$('#msg').style.color='#dc2626'}};
+$('#fr').onsubmit=async e=>{e.preventDefault();const b=Object.fromEntries(new FormData(e.target));try{await post('/api/auth/register',b);await login({email:b.email,password:b.password})}catch(x){$('#msg').textContent=x.message;$('#msg').style.color='#dc2626'}};
+</script></body></html>
