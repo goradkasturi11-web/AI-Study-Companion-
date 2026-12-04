@@ -231,122 +231,390 @@ app.delete('/api/plans/:id', auth, wrap(async (req, res) => {
   await refreshProgress(req.user.id);
   ok(res, { message: 'Deleted' });
 }));
+// ---------- quiz catalogue and built-in practice ----------
+const QUIZ_CATALOG = {
+  'Java': ['OOP and Classes','Inheritance and Polymorphism','Exception Handling','Collections Framework','Multithreading'],
+  'Data Structures': ['Arrays and Strings','Linked Lists','Stacks and Queues','Trees and Graphs','Searching and Sorting'],
+  'DBMS': ['SQL Queries','Keys and Constraints','Normalization','Transactions and ACID','Joins and Subqueries'],
+  'Web Development': ['HTML','CSS','JavaScript','DOM Manipulation','Responsive Design'],
+  'Computer Networks': ['OSI Model','TCP/IP','Network Devices','Protocols','IP Addressing'],
+  'Operating Systems': ['Processes and Threads','CPU Scheduling','Memory Management','Deadlocks','File Systems'],
+  'Computer Organization / COA': ['CPU Architecture','Memory Hierarchy','Instruction Cycle','Addressing Modes','I/O Organization'],
+  'Software Engineering': ['SDLC Models','Software Testing','Requirements Engineering','UML and Design','Agile Methodology'],
+  'Python': ['Python Basics','Functions and Modules','OOP in Python','Collections','Exception Handling'],
+  'AI & ML': ['AI Fundamentals','Machine Learning Basics','Supervised Learning','Neural Networks','Model Evaluation']
+};
+
+const BUILTIN_QUIZZES = {
+  'Java': [
+    ['Which OOP concept bundles data and methods together?',['Encapsulation','Inheritance','Compilation','Iteration'],'A'],
+    ['Which keyword creates a subclass in Java?',['implements','extends','inherits','superclass'],'B'],
+    ['Which block normally handles an exception?',['try','catch','throw','final'],'B'],
+    ['Which collection maintains insertion order and allows duplicates?',['HashSet','TreeSet','ArrayList','HashMap'],'C'],
+    ['Which method is the entry point of a Java thread task?',['start()','run()','begin()','execute()'],'B']
+  ],
+  'Data Structures': [
+    ['Which data structure follows LIFO?',['Queue','Stack','Tree','Graph'],'B'],
+    ['Which structure uses FIFO order?',['Stack','Queue','Heap','Graph'],'B'],
+    ['What is the index of the first element in a Java array?',['1','-1','0','Depends on size'],'C'],
+    ['Which traversal visits left subtree, root, then right subtree?',['Preorder','Postorder','Inorder','Level order'],'C'],
+    ['Which algorithm repeatedly divides the search interval in half?',['Linear search','Binary search','Bubble sort','DFS'],'B']
+  ],
+  'DBMS': [
+    ['What does SQL stand for?',['Structured Query Language','Simple Question List','Sequential Query Logic','System Query Link'],'A'],
+    ['Which key uniquely identifies each row?',['Foreign key','Primary key','Alternate table','Composite view'],'B'],
+    ['Which normal form removes partial dependency?',['1NF','2NF','3NF','BCNF only'],'B'],
+    ['Which SQL command retrieves data?',['UPDATE','INSERT','SELECT','DELETE'],'C'],
+    ['What does ACID property Atomicity mean?',['All or nothing','Data is encrypted','Queries are fast','Tables are sorted'],'A']
+  ],
+  'Web Development': [
+    ['Which HTML element creates a hyperlink?',['<link>','<a>','<href>','<url>'],'B'],
+    ['Which CSS property changes text color?',['font-style','background','color','text-decoration'],'C'],
+    ['Which keyword declares a block-scoped variable in JavaScript?',['var','let','define','dim'],'B'],
+    ['What does DOM stand for?',['Document Object Model','Data Object Method','Digital Ordinance Model','Document Oriented Mode'],'A'],
+    ['Which CSS layout is designed for one-dimensional layouts?',['Grid','Flexbox','Float','Table'],'B']
+  ],
+  'Computer Networks': [
+    ['How many layers are in the OSI model?',['4','5','7','8'],'C'],
+    ['Which protocol is connection-oriented?',['UDP','TCP','IP','DNS'],'B'],
+    ['Which device forwards packets between networks?',['Hub','Switch','Router','Repeater'],'C'],
+    ['What does DNS translate?',['IP to MAC only','Domain names to IP addresses','HTML to CSS','Files to folders'],'B'],
+    ['Which layer handles end-to-end transport?',['Physical','Network','Transport','Session'],'C']
+  ],
+  'Operating Systems': [
+    ['A program in execution is called a:',['Process','File','Compiler','Folder'],'A'],
+    ['Which scheduling algorithm uses a time quantum?',['FCFS','Round Robin','SJF','Priority only'],'B'],
+    ['Which memory is generally fastest?',['Hard disk','RAM','Cache','Optical disk'],'C'],
+    ['Deadlock requires how many Coffman conditions?',['2','3','4','5'],'C'],
+    ['Which is a type of operating system?',['Relational','Real-time','Markup','Object-oriented database'],'B']
+  ],
+  'Computer Organization / COA': [
+    ['Which unit performs arithmetic and logical operations?',['CU','ALU','RAM','Cache'],'B'],
+    ['What does CPU stand for?',['Central Processing Unit','Computer Primary Utility','Core Program Unit','Central Power User'],'A'],
+    ['Which memory is volatile?',['ROM','Flash','RAM','DVD'],'C'],
+    ['What is the first step in the instruction cycle?',['Execute','Fetch','Store','Decode'],'B'],
+    ['Which is the smallest unit of data?',['Byte','Bit','Word','Nibble'],'B']
+  ],
+  'Software Engineering': [
+    ['What does SDLC stand for?',['Software Development Life Cycle','System Data Link Control','Software Design Logic Code','Source Development Level Cycle'],'A'],
+    ['Which testing checks individual components?',['System testing','Unit testing','Acceptance testing','Load testing'],'B'],
+    ['Which model follows repeated development cycles?',['Waterfall','Iterative','Big Bang only','V-model only'],'B'],
+    ['What is the purpose of requirements analysis?',['Choose colors','Understand system needs','Write machine code','Deploy database'],'B'],
+    ['Which Agile framework uses sprints?',['Scrum','Waterfall','Spiral only','RAD only'],'A']
+  ],
+  'Python': [
+    ['Which symbol starts a comment in Python?',['//','#','<!--','/*'],'B'],
+    ['Which type stores key-value pairs?',['list','tuple','dict','set'],'C'],
+    ['Which keyword defines a function?',['func','function','def','method'],'C'],
+    ['Which collection is immutable?',['list','set','dictionary','tuple'],'D'],
+    ['Which block handles exceptions?',['catch','except','error','final'],'B']
+  ],
+  'AI & ML': [
+    ['What is the goal of machine learning?',['Learn patterns from data','Replace all databases','Only store files','Design web pages'],'A'],
+    ['Which is supervised learning?',['Clustering','Classification with labelled data','Dimensionality reduction only','Random storage'],'B'],
+    ['Which algorithm is commonly used for classification?',['Decision tree','K-means only','Apriori only','PageRank only'],'A'],
+    ['What is a neural network inspired by?',['Computer networks','Human brain neurons','File systems','Sorting algorithms'],'B'],
+    ['What is overfitting?',['Model performs well on unseen data','Model memorizes training data and generalizes poorly','Data is missing','Training stops early'],'B']
+  ]
+};
+
+app.get('/api/quizzes/catalog', auth, (req, res) =>
+  ok(res, Object.entries(QUIZ_CATALOG).map(([subject, topics]) => ({ subject, topics })))
+);
+
+app.post('/api/quizzes/builtin', auth, wrap(async (req, res) => {
+  const subject = str(req.body.subject, 100), topic = str(req.body.topic, 120);
+  if (!BUILTIN_QUIZZES[subject] || !QUIZ_CATALOG[subject]?.includes(topic))
+    return fail(res, 'Choose a valid subject and topic');
+
+  const [sr] = await pool.query(
+    'SELECT id FROM subjects WHERE user_id=? AND subject_name=? LIMIT 1',
+    [req.user.id, subject]
+  );
+
+  const questions = BUILTIN_QUIZZES[subject].map(([question, options, correct_option]) => ({
+    question,
+    option_a: options[0],
+    option_b: options[1],
+    option_c: options[2],
+    option_d: options[3],
+    correct_option
+  }));
+
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const title = `${subject} – ${topic} (Built-in)`;
+    const [r] = await conn.query(
+      'INSERT INTO quizzes (user_id,subject_id,title,total_questions) VALUES (?,?,?,?)',
+      [req.user.id, sr.length ? sr[0].id : null, title, questions.length]
+    );
+
+    await conn.query(
+      'INSERT INTO quiz_questions (quiz_id,question,option_a,option_b,option_c,option_d,correct_option) VALUES ?',
+      [questions.map(q => [
+        r.insertId, q.question, q.option_a, q.option_b,
+        q.option_c, q.option_d, q.correct_option
+      ])]
+    );
+
+    await conn.commit();
+
+    const [created] = await pool.query(
+      'SELECT * FROM quizzes WHERE id=? AND user_id=?',
+      [r.insertId, req.user.id]
+    );
+    const [qs] = await pool.query(
+      'SELECT id,quiz_id,question,option_a,option_b,option_c,option_d FROM quiz_questions WHERE quiz_id=? ORDER BY id',
+      [r.insertId]
+    );
+
+    ok(res, { ...created[0], questions: qs }, 201);
+  } catch (e) {
+    await conn.rollback();
+    throw e;
+  } finally {
+    conn.release();
+  }
+}));
 
 // ---------- quizzes ----------
 const OPTS = ['A', 'B', 'C', 'D'];
+
 function parseQuestions(qs) {
   if (!Array.isArray(qs) || !qs.length || qs.length > 100) return null;
   const out = [];
+
   for (const q of qs) {
-    const row = [str(q.question, 2000), str(q.option_a, 500), str(q.option_b, 500), str(q.option_c, 500), str(q.option_d, 500), str(q.correct_option, 1).toUpperCase()];
+    const row = [
+      str(q.question, 2000),
+      str(q.option_a, 500),
+      str(q.option_b, 500),
+      str(q.option_c, 500),
+      str(q.option_d, 500),
+      str(q.correct_option, 1).toUpperCase()
+    ];
+
     if (row.slice(0, 5).some(x => !x) || !OPTS.includes(row[5])) return null;
     out.push(row);
   }
+
   return out;
 }
+
 app.get('/api/quizzes', auth, wrap(async (req, res) => {
   const [r] = await pool.query(
     `SELECT q.*, s.subject_name,
      (SELECT COUNT(*) FROM quiz_attempts a WHERE a.quiz_id=q.id) attempts
-     FROM quizzes q LEFT JOIN subjects s ON s.id=q.subject_id WHERE q.user_id=? ORDER BY q.created_at DESC`, [req.user.id]);
+     FROM quizzes q LEFT JOIN subjects s ON s.id=q.subject_id
+     WHERE q.user_id=? ORDER BY q.created_at DESC`,
+    [req.user.id]
+  );
   ok(res, r);
 }));
+
 // attempt history (declared before /:id)
 app.get('/api/quizzes/history/all', auth, wrap(async (req, res) => {
   const [r] = await pool.query(
     `SELECT a.*, q.title FROM quiz_attempts a JOIN quizzes q ON q.id=a.quiz_id
-     WHERE a.user_id=? ORDER BY a.attempted_at DESC`, [req.user.id]);
+     WHERE a.user_id=? ORDER BY a.attempted_at DESC`,
+    [req.user.id]
+  );
   ok(res, r);
 }));
+
 app.get('/api/quizzes/attempts/:attemptId', auth, wrap(async (req, res) => {
-  const [a] = await pool.query('SELECT a.*, q.title FROM quiz_attempts a JOIN quizzes q ON q.id=a.quiz_id WHERE a.id=? AND a.user_id=?', [req.params.attemptId, req.user.id]);
+  const [a] = await pool.query(
+    'SELECT a.*, q.title FROM quiz_attempts a JOIN quizzes q ON q.id=a.quiz_id WHERE a.id=? AND a.user_id=?',
+    [req.params.attemptId, req.user.id]
+  );
+
   if (!a.length) return fail(res, 'Attempt not found', 404);
+
   const [ans] = await pool.query(
     `SELECT qa.selected_option, qa.is_correct, qq.question, qq.option_a, qq.option_b, qq.option_c, qq.option_d, qq.correct_option
-     FROM quiz_answers qa JOIN quiz_questions qq ON qq.id=qa.question_id WHERE qa.attempt_id=? ORDER BY qq.id`, [req.params.attemptId]);
+     FROM quiz_answers qa JOIN quiz_questions qq ON qq.id=qa.question_id
+     WHERE qa.attempt_id=? ORDER BY qq.id`,
+    [req.params.attemptId]
+  );
+
   ok(res, { ...a[0], answers: ans });
 }));
+
 // Quiz for editing (includes answers) vs. for attempting (answers hidden)
 app.get('/api/quizzes/:id', auth, wrap(async (req, res) => {
-  const [q] = await pool.query('SELECT * FROM quizzes WHERE id=? AND user_id=?', [req.params.id, req.user.id]);
+  const [q] = await pool.query(
+    'SELECT * FROM quizzes WHERE id=? AND user_id=?',
+    [req.params.id, req.user.id]
+  );
+
   if (!q.length) return fail(res, 'Quiz not found', 404);
-  const cols = req.query.mode === 'edit' ? '*' : 'id,quiz_id,question,option_a,option_b,option_c,option_d';
-  const [qs] = await pool.query(`SELECT ${cols} FROM quiz_questions WHERE quiz_id=? ORDER BY id`, [req.params.id]);
+
+  const cols = req.query.mode === 'edit'
+    ? '*'
+    : 'id,quiz_id,question,option_a,option_b,option_c,option_d';
+
+  const [qs] = await pool.query(
+    `SELECT ${cols} FROM quiz_questions WHERE quiz_id=? ORDER BY id`,
+    [req.params.id]
+  );
+
   ok(res, { ...q[0], questions: qs });
 }));
+
 app.post('/api/quizzes', auth, wrap(async (req, res) => {
   const title = str(req.body.title, 200);
   if (!title) return fail(res, 'Title is required');
+
   const qs = parseQuestions(req.body.questions);
   if (!qs) return fail(res, 'Provide at least one valid question (4 options and a correct answer A-D)');
+
   const sid = await checkSubject(req.user.id, req.body.subject_id);
   if (sid === false) return fail(res, 'Invalid subject');
+
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    const [r] = await conn.query('INSERT INTO quizzes (user_id,subject_id,title,total_questions) VALUES (?,?,?,?)', [req.user.id, sid, title, qs.length]);
-    await conn.query('INSERT INTO quiz_questions (quiz_id,question,option_a,option_b,option_c,option_d,correct_option) VALUES ?', [qs.map(q => [r.insertId, ...q])]);
+
+    const [r] = await conn.query(
+      'INSERT INTO quizzes (user_id,subject_id,title,total_questions) VALUES (?,?,?,?)',
+      [req.user.id, sid, title, qs.length]
+    );
+
+    await conn.query(
+      'INSERT INTO quiz_questions (quiz_id,question,option_a,option_b,option_c,option_d,correct_option) VALUES ?',
+      [qs.map(q => [r.insertId, ...q])]
+    );
+
     await conn.commit();
     ok(res, { id: r.insertId }, 201);
-  } catch (e) { await conn.rollback(); throw e; } finally { conn.release(); }
+  } catch (e) {
+    await conn.rollback();
+    throw e;
+  } finally {
+    conn.release();
+  }
 }));
+
 app.put('/api/quizzes/:id', auth, wrap(async (req, res) => {
   const title = str(req.body.title, 200);
   if (!title) return fail(res, 'Title is required');
+
   const qs = parseQuestions(req.body.questions);
   if (!qs) return fail(res, 'Provide at least one valid question');
+
   const sid = await checkSubject(req.user.id, req.body.subject_id);
   if (sid === false) return fail(res, 'Invalid subject');
+
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    const [r] = await conn.query('UPDATE quizzes SET title=?, subject_id=?, total_questions=? WHERE id=? AND user_id=?', [title, sid, qs.length, req.params.id, req.user.id]);
-    if (!r.affectedRows) { await conn.rollback(); return fail(res, 'Quiz not found', 404); }
+
+    const [r] = await conn.query(
+      'UPDATE quizzes SET title=?, subject_id=?, total_questions=? WHERE id=? AND user_id=?',
+      [title, sid, qs.length, req.params.id, req.user.id]
+    );
+
+    if (!r.affectedRows) {
+      await conn.rollback();
+      return fail(res, 'Quiz not found', 404);
+    }
+
     // Replacing questions removes old per-question answers; attempt scores are kept.
     await conn.query('DELETE FROM quiz_questions WHERE quiz_id=?', [req.params.id]);
-    await conn.query('INSERT INTO quiz_questions (quiz_id,question,option_a,option_b,option_c,option_d,correct_option) VALUES ?', [qs.map(q => [req.params.id, ...q])]);
+
+    await conn.query(
+      'INSERT INTO quiz_questions (quiz_id,question,option_a,option_b,option_c,option_d,correct_option) VALUES ?',
+      [qs.map(q => [req.params.id, ...q])]
+    );
+
     await conn.commit();
     ok(res, { message: 'Updated' });
-  } catch (e) { await conn.rollback(); throw e; } finally { conn.release(); }
+  } catch (e) {
+    await conn.rollback();
+    throw e;
+  } finally {
+    conn.release();
+  }
 }));
+
 app.delete('/api/quizzes/:id', auth, wrap(async (req, res) => {
-  const [r] = await pool.query('DELETE FROM quizzes WHERE id=? AND user_id=?', [req.params.id, req.user.id]);
+  const [r] = await pool.query(
+    'DELETE FROM quizzes WHERE id=? AND user_id=?',
+    [req.params.id, req.user.id]
+  );
+
   if (!r.affectedRows) return fail(res, 'Quiz not found', 404);
   await refreshProgress(req.user.id);
   ok(res, { message: 'Deleted' });
 }));
+
 // Submit: score is computed on the server; client never sends correctness.
 app.post('/api/quizzes/:id/attempt', auth, wrap(async (req, res) => {
-  const [q] = await pool.query('SELECT id FROM quizzes WHERE id=? AND user_id=?', [req.params.id, req.user.id]);
+  const [q] = await pool.query(
+    'SELECT id FROM quizzes WHERE id=? AND user_id=?',
+    [req.params.id, req.user.id]
+  );
+
   if (!q.length) return fail(res, 'Quiz not found', 404);
-  const [qs] = await pool.query('SELECT id, correct_option FROM quiz_questions WHERE quiz_id=?', [req.params.id]);
+
+  const [qs] = await pool.query(
+    'SELECT id, correct_option FROM quiz_questions WHERE quiz_id=?',
+    [req.params.id]
+  );
+
   if (!qs.length) return fail(res, 'Quiz has no questions');
-  const given = req.body.answers && typeof req.body.answers === 'object' ? req.body.answers : {};
+
+  const given = req.body.answers && typeof req.body.answers === 'object'
+    ? req.body.answers
+    : {};
+
   const time = Math.max(0, Math.min(parseInt(req.body.time_taken_seconds) || 0, 86400));
   let score = 0;
+
   const rows = qs.map(x => {
-    const sel = OPTS.includes(String(given[x.id]).toUpperCase()) ? String(given[x.id]).toUpperCase() : null;
-    const correct = sel === x.correct_option; if (correct) score++;
+    const sel = OPTS.includes(String(given[x.id]).toUpperCase())
+      ? String(given[x.id]).toUpperCase()
+      : null;
+
+    const correct = sel === x.correct_option;
+    if (correct) score++;
+
     return { qid: x.id, sel, correct };
   });
+
   const pct = Math.round((score / qs.length) * 10000) / 100;
   const conn = await pool.getConnection();
+
   try {
     await conn.beginTransaction();
-    const [a] = await conn.query('INSERT INTO quiz_attempts (user_id,quiz_id,score,total,percentage,time_taken_seconds) VALUES (?,?,?,?,?,?)',
-      [req.user.id, req.params.id, score, qs.length, pct, time]);
-    await conn.query('INSERT INTO quiz_answers (attempt_id,question_id,selected_option,is_correct) VALUES ?',
-      [rows.map(r => [a.insertId, r.qid, r.sel, r.correct ? 1 : 0])]);
+
+    const [a] = await conn.query(
+      'INSERT INTO quiz_attempts (user_id,quiz_id,score,total,percentage,time_taken_seconds) VALUES (?,?,?,?,?,?)',
+      [req.user.id, req.params.id, score, qs.length, pct, time]
+    );
+
+    await conn.query(
+      'INSERT INTO quiz_answers (attempt_id,question_id,selected_option,is_correct) VALUES ?',
+      [rows.map(r => [a.insertId, r.qid, r.sel, r.correct ? 1 : 0])]
+    );
+
     await refreshProgress(req.user.id, conn);
     await conn.commit();
-    ok(res, { attempt_id: a.insertId, score, total: qs.length, percentage: pct }, 201);
-  } catch (e) { await conn.rollback(); throw e; } finally { conn.release(); }
-}));
 
+    ok(res, { attempt_id: a.insertId, score, total: qs.length, percentage: pct }, 201);
+  } catch (e) {
+    await conn.rollback();
+    throw e;
+  } finally {
+    conn.release();
+  }
+}));
 // ---------- dashboard & analytics ----------
 app.get('/api/dashboard', auth, wrap(async (req, res) => {
   const u = req.user.id;
   const one = async (sql, p = [u]) => (await pool.query(sql, p))[0];
+
   const [[c]] = await pool.query(
     `SELECT (SELECT COUNT(*) FROM subjects WHERE user_id=?) subjects,
             (SELECT COUNT(*) FROM notes WHERE user_id=?) notes,
@@ -354,78 +622,221 @@ app.get('/api/dashboard', auth, wrap(async (req, res) => {
             (SELECT COUNT(*) FROM study_plans WHERE user_id=? AND status='completed') completed_tasks,
             (SELECT COUNT(*) FROM quiz_attempts WHERE user_id=?) quizzes_attempted,
             (SELECT COALESCE(AVG(percentage),0) FROM quiz_attempts WHERE user_id=?) average_score`,
-    [u, u, u, u, u, u]);
+    [u, u, u, u, u, u]
+  );
+
   const total = c.pending_tasks + c.completed_tasks;
-  const upcoming = await one(`SELECT p.id,p.title,p.plan_date,p.start_time,p.end_time,p.status,s.subject_name
-    FROM study_plans p LEFT JOIN subjects s ON s.id=p.subject_id
-    WHERE p.user_id=? AND p.status<>'completed' AND p.plan_date>=CURDATE() ORDER BY p.plan_date,p.start_time LIMIT 5`);
-  const recent = await one(`(SELECT 'note' type, title, updated_at at FROM notes WHERE user_id=?)
-    UNION ALL (SELECT 'quiz' type, CONCAT('Attempted: ', q.title), a.attempted_at FROM quiz_attempts a JOIN quizzes q ON q.id=a.quiz_id WHERE a.user_id=?)
-    UNION ALL (SELECT 'task' type, CONCAT('Completed: ', title), completed_at FROM study_plans WHERE user_id=? AND status='completed' AND completed_at IS NOT NULL)
-    ORDER BY at DESC LIMIT 8`, [u, u, u]);
-  ok(res, { ...c, average_score: Math.round(c.average_score * 10) / 10,
-    overall_progress: total ? Math.round((c.completed_tasks / total) * 100) : 0, upcoming, recent });
+
+  const upcoming = await one(
+    `SELECT p.id,p.title,p.plan_date,p.start_time,p.end_time,p.status,s.subject_name
+     FROM study_plans p LEFT JOIN subjects s ON s.id=p.subject_id
+     WHERE p.user_id=? AND p.status<>'completed' AND p.plan_date>=CURDATE()
+     ORDER BY p.plan_date,p.start_time LIMIT 5`
+  );
+
+  const recent = await one(
+    `(SELECT 'note' type, title, updated_at at FROM notes WHERE user_id=?)
+     UNION ALL
+     (SELECT 'quiz' type, CONCAT('Attempted: ', q.title), a.attempted_at
+      FROM quiz_attempts a JOIN quizzes q ON q.id=a.quiz_id WHERE a.user_id=?)
+     UNION ALL
+     (SELECT 'task' type, CONCAT('Completed: ', title), completed_at
+      FROM study_plans WHERE user_id=? AND status='completed' AND completed_at IS NOT NULL)
+     ORDER BY at DESC LIMIT 8`,
+    [u, u, u]
+  );
+
+  ok(res, {
+    ...c,
+    average_score: Math.round(c.average_score * 10) / 10,
+    overall_progress: total ? Math.round((c.completed_tasks / total) * 100) : 0,
+    upcoming,
+    recent
+  });
 }));
 
 app.get('/api/progress', auth, wrap(async (req, res) => {
   const u = req.user.id;
   await refreshProgress(u);
-  const [[p]] = await pool.query('SELECT quizzes_attempted, average_score, total_study_minutes FROM progress WHERE user_id=?', [u]);
-  const [[done]] = await pool.query("SELECT COUNT(*) n FROM study_plans WHERE user_id=? AND status='completed'", [u]);
+
+  const [[p]] = await pool.query(
+    'SELECT quizzes_attempted, average_score, total_study_minutes FROM progress WHERE user_id=?',
+    [u]
+  );
+
+  const [[done]] = await pool.query(
+    "SELECT COUNT(*) n FROM study_plans WHERE user_id=? AND status='completed'",
+    [u]
+  );
+
   const [bySubject] = await pool.query(
     `SELECT s.subject_name, COUNT(p.id) total, SUM(p.status='completed') completed,
      COALESCE(SUM(IF(p.status='completed', TIMESTAMPDIFF(MINUTE,p.start_time,p.end_time),0)),0) minutes
-     FROM subjects s LEFT JOIN study_plans p ON p.subject_id=s.id WHERE s.user_id=? GROUP BY s.id ORDER BY s.subject_name`, [u]);
+     FROM subjects s LEFT JOIN study_plans p ON p.subject_id=s.id
+     WHERE s.user_id=? GROUP BY s.id ORDER BY s.subject_name`,
+    [u]
+  );
+
   const [weekly] = await pool.query(
-    `SELECT plan_date date, SUM(TIMESTAMPDIFF(MINUTE,start_time,end_time)) minutes FROM study_plans
-     WHERE user_id=? AND status='completed' AND plan_date>=DATE_SUB(CURDATE(), INTERVAL 6 DAY) AND plan_date<=CURDATE()
-     GROUP BY plan_date ORDER BY plan_date`, [u]);
+    `SELECT plan_date date, SUM(TIMESTAMPDIFF(MINUTE,start_time,end_time)) minutes
+     FROM study_plans
+     WHERE user_id=? AND status='completed'
+     AND plan_date>=DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+     AND plan_date<=CURDATE()
+     GROUP BY plan_date ORDER BY plan_date`,
+    [u]
+  );
+
   const [monthly] = await pool.query(
-    `SELECT DATE_FORMAT(attempted_at,'%Y-%m') month, ROUND(AVG(percentage),1) avg_score, COUNT(*) attempts
-     FROM quiz_attempts WHERE user_id=? GROUP BY month ORDER BY month DESC LIMIT 6`, [u]);
+    `SELECT DATE_FORMAT(attempted_at,'%Y-%m') month,
+     ROUND(AVG(percentage),1) avg_score, COUNT(*) attempts
+     FROM quiz_attempts WHERE user_id=?
+     GROUP BY month ORDER BY month DESC LIMIT 6`,
+    [u]
+  );
+
   const [[cons]] = await pool.query(
-    `SELECT COUNT(DISTINCT plan_date) days FROM study_plans WHERE user_id=? AND status='completed'
-     AND plan_date>=DATE_SUB(CURDATE(), INTERVAL 29 DAY) AND plan_date<=CURDATE()`, [u]);
-  ok(res, { ...p, completed_tasks: done.n, subjects: bySubject, weekly, monthly: monthly.reverse(),
-    consistency_percent: Math.round((cons.days / 30) * 100), active_days_last_30: cons.days });
+    `SELECT COUNT(DISTINCT plan_date) days FROM study_plans
+     WHERE user_id=? AND status='completed'
+     AND plan_date>=DATE_SUB(CURDATE(), INTERVAL 29 DAY)
+     AND plan_date<=CURDATE()`,
+    [u]
+  );
+
+  ok(res, {
+    ...p,
+    completed_tasks: done.n,
+    subjects: bySubject,
+    weekly,
+    monthly: monthly.reverse(),
+    consistency_percent: Math.round((cons.days / 30) * 100),
+    active_days_last_30: cons.days
+  });
 }));
 
 // ---------- AI assistant ----------
+const AI_MODES = {
+  'Explain Topic': 'Explain the topic in simple beginner-friendly language, with an example and a short recap.',
+  'Exam Preparation': 'Prepare an exam-focused answer with clear definitions and important points. Use headings and suitable 2/5/10-mark depth based on the request.',
+  'Code Helper': 'Help with programming, debugging and code explanation. Give runnable code when useful and explain it simply.',
+  'Short Notes': 'Create concise, well-organized study notes with headings and key points.',
+  'Viva Preparation': 'Give simple oral-exam questions and answers, with easy examples.',
+  'Practice Mode': 'Teach interactively: ask one practice question at a time and explain the answer after the student responds.'
+};
+
 const AI_SYSTEM = 'You are a helpful study assistant for college students. Explain clearly, use simple language, and be accurate. If unsure, say so.';
+
 app.get('/api/ai/history', auth, wrap(async (req, res) => {
-  const [r] = await pool.query('SELECT role,message,created_at FROM chat_history WHERE user_id=? ORDER BY id DESC LIMIT 50', [req.user.id]);
+  const [r] = await pool.query(
+    'SELECT role,message,created_at FROM chat_history WHERE user_id=? ORDER BY id DESC LIMIT 50',
+    [req.user.id]
+  );
   ok(res, r.reverse());
 }));
+
+// Gemini AI Assistant
 app.post('/api/ai/chat', auth, wrap(async (req, res) => {
   const message = str(req.body.message, 4000);
   if (!message) return fail(res, 'Message is required');
-  if (!process.env.AI_API_KEY)
-    return fail(res, 'The AI assistant is not configured. Set AI_API_KEY in the server .env file to enable it.', 503);
-  const [hist] = await pool.query('SELECT role,message FROM chat_history WHERE user_id=? ORDER BY id DESC LIMIT 10', [req.user.id]);
-  const messages = [...hist.reverse().map(h => ({ role: h.role, content: h.message })), { role: 'user', content: message }];
-  let reply;
-  try {
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-api-key': process.env.AI_API_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: process.env.AI_MODEL || 'claude-sonnet-4-6', max_tokens: 1000, system: AI_SYSTEM, messages })
-    });
-    if (!r.ok) throw new Error('AI provider status ' + r.status);
-    const d = await r.json();
-    reply = (d.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n');
-  } catch (e) {
-    console.error(e);
-    return fail(res, 'The AI service is currently unavailable. Please try again later.', 502);
+
+  const apiKey = process.env.GEMINI_API_KEY;
+
+  if (!apiKey) {
+    return fail(
+      res,
+      'The AI assistant is not configured. Add GEMINI_API_KEY to your server .env file and restart the server.',
+      503
+    );
   }
-  await pool.query('INSERT INTO chat_history (user_id,role,message) VALUES (?,?,?),(?,?,?)',
-    [req.user.id, 'user', message, req.user.id, 'assistant', reply]);
+
+  const [hist] = await pool.query(
+    'SELECT role,message FROM chat_history WHERE user_id=? ORDER BY id DESC LIMIT 10',
+    [req.user.id]
+  );
+
+  const mode = AI_MODES[str(req.body.mode, 40)] || '';
+  const systemPrompt = AI_SYSTEM + (mode ? '\n\nCurrent study mode: ' + mode : '');
+
+  // Gemini uses "model" for assistant turns; the database keeps "assistant".
+  const contents = hist.reverse().map(h => ({
+    role: h.role === 'assistant' ? 'model' : 'user',
+    parts: [{ text: h.message }]
+  }));
+
+  contents.push({ role: 'user', parts: [{ text: message }] });
+
+  const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+  let reply;
+
+  try {
+    const r = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-goog-api-key': apiKey
+        },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents,
+          generationConfig: {
+            maxOutputTokens: 1200,
+            temperature: 0.7
+          }
+        })
+      }
+    );
+
+    const data = await r.json().catch(() => ({}));
+
+    if (!r.ok) {
+      console.error('Gemini API error:', r.status, JSON.stringify(data).slice(0, 1000));
+
+      if (r.status === 400) {
+        return fail(res, 'Gemini could not process this request. Check the model setting or try a shorter message.', 502);
+      }
+
+      if (r.status === 401 || r.status === 403) {
+        return fail(res, 'Gemini rejected the API key. Check that GEMINI_API_KEY is correct and the Gemini API is enabled for its Google project.', 502);
+      }
+
+      if (r.status === 429) {
+        return fail(res, 'Gemini free-tier usage limit reached. Please wait and try again later.', 429);
+      }
+
+      return fail(res, 'Gemini is temporarily unavailable. Please try again later.', 502);
+    }
+
+    reply = (data.candidates?.[0]?.content?.parts || [])
+      .map(part => part.text || '')
+      .join('\n')
+      .trim();
+
+    if (!reply) {
+      console.error('Gemini returned no text:', JSON.stringify(data.promptFeedback || {}).slice(0, 500));
+      return fail(res, 'Gemini did not return a text response. Please try asking in a different way.', 502);
+    }
+
+  } catch (e) {
+    console.error('Gemini request failed:', e.message);
+    return fail(res, 'The Gemini AI service is currently unavailable. Please try again later.', 502);
+  }
+
+  await pool.query(
+    'INSERT INTO chat_history (user_id,role,message) VALUES (?,?,?),(?,?,?)',
+    [req.user.id, 'user', message, req.user.id, 'assistant', reply]
+  );
+
   ok(res, { reply });
 }));
+
 app.delete('/api/ai/history', auth, wrap(async (req, res) => {
   await pool.query('DELETE FROM chat_history WHERE user_id=?', [req.user.id]);
   ok(res, { message: 'Cleared' });
 }));
 
 app.use('/api', (req, res) => fail(res, 'Not found', 404));
+
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => console.log(`AI Study Companion running on http://localhost:${PORT}`));

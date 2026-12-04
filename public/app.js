@@ -1,3 +1,4 @@
+
 const T=localStorage.getItem('token');if(!T)location='index.html';
 const $=s=>document.querySelector(s),V=()=>$('#view');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -50,20 +51,122 @@ views.notes=async()=>{const q=views._q||'',sf=views._s||'';
  V().querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{const n=list.find(x=>x.id==b.dataset.e);modal('Edit note',form(n),async d=>{await api('/notes/'+n.id,'PUT',d);toast('Note updated');views.notes()})});
  V().querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>ask(async()=>{await api('/notes/'+b.dataset.d,'DELETE');toast('Deleted');views.notes()}))};
 
-views.quizzes=async()=>{const [qs,h]=await Promise.all([api('/quizzes'),api('/quizzes/history/all')]);
- V().innerHTML=`<div class="row"><h2>Quizzes</h2><button class="btn" id="add">+ Create quiz</button></div><div class="grid" style="margin:1rem 0">${qs.map(q=>`<div class="card"><h3>${esc(q.title)}</h3><span class="badge">${esc(q.subject_name||'General')}</span><p class="muted">${q.total_questions} questions · ${q.attempts} attempts</p><button class="btn sm" data-t="${q.id}">Start</button> <button class="btn sm ghost" data-e="${q.id}">Edit</button> <button class="btn sm red" data-d="${q.id}">Delete</button></div>`).join('')||'<p class="empty">No quizzes yet.</p>'}</div>
- <h3>History</h3><div class="card">${h.map(a=>`<div class="row"><span>${esc(a.title)} <span class="muted">${a.attempted_at}</span></span><span><b>${a.score}/${a.total} (${a.percentage}%)</b> <button class="btn sm ghost" data-r="${a.id}">Review</button></span></div>`).join('<hr>')||'<p class="empty">No attempts yet.</p>'}</div>`;
- $('#add').onclick=()=>quizForm();
- V().querySelectorAll('[data-e]').forEach(b=>b.onclick=async()=>quizForm(await api(`/quizzes/${b.dataset.e}?mode=edit`)));
- V().querySelectorAll('[data-t]').forEach(b=>b.onclick=async()=>takeQuiz(await api('/quizzes/'+b.dataset.t)));
- V().querySelectorAll('[data-r]').forEach(b=>b.onclick=async()=>showResult(await api('/quizzes/attempts/'+b.dataset.r)));
- V().querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>ask(async()=>{await api('/quizzes/'+b.dataset.d,'DELETE');toast('Deleted');views.quizzes()}))};
+views.quizzes=async()=>{
+ const [catalog,qs,h]=await Promise.all([
+  api('/quizzes/catalog'),
+  api('/quizzes'),
+  api('/quizzes/history/all')
+ ]);
 
-function quizForm(q){const blk=(x={})=>`<div class="qb"><label>Question</label><input class="qq" value="${esc(x.question)}" required>${['a','b','c','d'].map(k=>`<input class="o${k}" placeholder="Option ${k.toUpperCase()}" value="${esc(x['option_'+k])}" required>`).join('')}<label>Correct answer</label><select class="qc">${'ABCD'.split('').map(k=>`<option${x.correct_option==k?' selected':''}>${k}</option>`).join('')}</select><button type="button" class="btn sm red" onclick="this.parentNode.remove()">Remove</button></div>`;
- V().innerHTML=`<h2>${q?'Edit':'Create'} quiz</h2><div class="card"><label>Title</label><input id="qt" value="${esc(q?.title)}"><label>Subject</label><select id="qs">${subOpts(q?.subject_id)}</select><div id="qbs">${(q?.questions||[{}]).map(blk).join('')}</div><button class="btn ghost" id="aq">+ Add question</button> <button class="btn" id="sv">Save quiz</button> <button class="btn ghost" onclick="go('quizzes')">Cancel</button></div>`;
- $('#aq').onclick=()=>$('#qbs').insertAdjacentHTML('beforeend',blk());
- $('#sv').onclick=async()=>{const questions=[...document.querySelectorAll('.qb')].map(b=>({question:b.querySelector('.qq').value,option_a:b.querySelector('.oa').value,option_b:b.querySelector('.ob').value,option_c:b.querySelector('.oc').value,option_d:b.querySelector('.od').value,correct_option:b.querySelector('.qc').value}));
-  try{const body={title:$('#qt').value,subject_id:$('#qs').value,questions};q?await api('/quizzes/'+q.id,'PUT',body):await api('/quizzes','POST',body);toast('Quiz saved');go('quizzes')}catch(x){toast(x.message,1)}}}
+ const subjectOptions=catalog.map(x=>
+  `<option value="${esc(x.subject)}">${esc(x.subject)}</option>`
+ ).join('');
+
+ V().innerHTML=`
+ <h2>Practice Quizzes</h2>
+ <p class="muted">Choose a subject and topic, then practise with a built-in quiz.</p>
+
+ <div class="card" style="margin:1rem 0">
+  <label for="quizSubject">Subject</label>
+  <select id="quizSubject">${subjectOptions}</select>
+
+  <label for="quizTopic">Topic</label>
+  <select id="quizTopic"></select>
+
+  <div class="row" style="margin-top:1rem">
+   <button class="btn" id="builtinQuiz">Start built-in quiz</button>
+  </div>
+
+  <p class="muted" id="quizStatus" aria-live="polite"></p>
+ </div>
+
+ <h3>Previous quizzes</h3>
+ <div class="grid">
+  ${qs.map(q=>`
+   <div class="card">
+    <b>${esc(q.title)}</b>
+    <p class="muted">${q.total_questions} questions · ${q.attempts} attempts</p>
+    <button class="btn sm" data-start="${q.id}">Retry</button>
+   </div>
+  `).join('')||'<p class="empty">Your quiz attempts will appear here.</p>'}
+ </div>
+
+ <h3 style="margin-top:1.5rem">Quiz history</h3>
+ <div class="card">
+  ${h.map(a=>`
+   <div class="row">
+    <span>
+     ${esc(a.title)}<br>
+     <span class="muted">${esc(a.attempted_at)}</span>
+    </span>
+    <span>
+     <b>${a.score}/${a.total} (${a.percentage}%)</b>
+     <button class="btn sm ghost" data-review="${a.id}">Review</button>
+    </span>
+   </div>
+  `).join('<hr>')||'<p class="empty">No attempts yet.</p>'}
+ </div>`;
+
+ const subject=$('#quizSubject');
+ const topic=$('#quizTopic');
+ const status=$('#quizStatus');
+ const startButton=$('#builtinQuiz');
+
+ const fillTopics=()=>{
+  const item=catalog.find(x=>x.subject===subject.value);
+  topic.innerHTML=(item?.topics||[]).map(t=>
+   `<option value="${esc(t)}">${esc(t)}</option>`
+  ).join('');
+ };
+
+ subject.onchange=fillTopics;
+ fillTopics();
+
+ startButton.onclick=async()=>{
+  startButton.disabled=true;
+  status.textContent='Preparing your built-in quiz...';
+
+  try{
+   if(!subject.value || !topic.value){
+    throw new Error('Please select a subject and topic.');
+   }
+
+   const q=await api('/quizzes/builtin','POST',{
+    subject:subject.value,
+    topic:topic.value
+   });
+
+   status.textContent='Quiz ready!';
+   takeQuiz(q);
+
+  }catch(e){
+   status.textContent=e.message;
+   toast(e.message,1);
+  }finally{
+   startButton.disabled=false;
+  }
+ };
+
+ V().querySelectorAll('[data-start]').forEach(b=>
+  b.onclick=async()=>{
+   try{
+    takeQuiz(await api('/quizzes/'+b.dataset.start));
+   }catch(e){
+    toast(e.message,1);
+   }
+  }
+ );
+
+ V().querySelectorAll('[data-review]').forEach(b=>
+  b.onclick=async()=>{
+   try{
+    showResult(await api('/quizzes/attempts/'+b.dataset.review));
+   }catch(e){
+    toast(e.message,1);
+   }
+  }
+ );
+};
 
 function takeQuiz(q){let i=0,t0=Date.now();const ans={};const tick=setInterval(()=>{const e=$('#tm');if(!e)return clearInterval(tick);const s=Math.floor((Date.now()-t0)/1000);e.textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`},1000);
  const draw=()=>{const x=q.questions[i];V().innerHTML=`<div class="row"><h2>${esc(q.title)}</h2><span class="badge">⏱ <span id="tm">0:00</span></span></div><div class="bar"><i style="width:${(i+1)/q.questions.length*100}%"></i></div>
@@ -72,9 +175,10 @@ function takeQuiz(q){let i=0,t0=Date.now();const ans={};const tick=setInterval((
  V().querySelectorAll('.opt').forEach(b=>b.onclick=()=>{ans[x.id]=b.dataset.k;draw()});
  $('#pv').onclick=()=>{i--;draw()};if($('#nx'))$('#nx').onclick=()=>{i++;draw()};
  if($('#sb'))$('#sb').onclick=async()=>{if(Object.keys(ans).length<q.questions.length&&!confirm('Some questions are unanswered. Submit anyway?'))return;
-  try{const r=await api(`/quizzes/${q.id}/attempt`,'POST',{answers:ans,time_taken_seconds:Math.floor((Date.now()-t0)/1000)});clearInterval(tick);showResult(await api('/quizzes/attempts/'+r.attempt_id))}catch(e){toast(e.message,1)}}};draw()}
+  $('#sb').disabled=true;
+  try{const r=await api(`/quizzes/${q.id}/attempt`,'POST',{answers:ans,time_taken_seconds:Math.floor((Date.now()-t0)/1000)});clearInterval(tick);showResult(await api('/quizzes/attempts/'+r.attempt_id))}catch(e){toast(e.message,1);$('#sb').disabled=false}}};draw()}
 
-function showResult(a){V().innerHTML=`<h2>Result: ${esc(a.title)}</h2><div class="grid">${stat(a.score+'/'+a.total,'Score')}${stat(a.percentage+'%','Percentage')}</div><div style="margin-top:1rem">${a.answers.map((x,n)=>`<div class="card" style="margin-bottom:.8rem"><b>${n+1}. ${esc(x.question)}</b>${'ABCD'.split('').map(k=>`<div class="opt ${k==x.correct_option?'good':k==x.selected_option?'bad':''}">${k}. ${esc(x['option_'+k.toLowerCase()])}${k==x.selected_option?' (your answer)':''}</div>`).join('')}${x.selected_option?'':'<p class="muted">Not answered</p>'}</div>`).join('')}</div><button class="btn" onclick="go('quizzes')">Back to quizzes</button>`}
+function showResult(a){V().innerHTML=`<h2>Result: ${esc(a.title)}</h2><div class="grid">${stat(a.score+'/'+a.total,'Score')}${stat(a.percentage+'%','Percentage')}</div><div style="margin-top:1rem">${a.answers.map((x,n)=>`<div class="card" style="margin-bottom:.8rem"><b>${n+1}. ${esc(x.question)}</b>${'ABCD'.split('').map(k=>`<div class="opt ${k==x.correct_option?'good':k==x.selected_option?'bad':''}">${k}. ${esc(x['option_'+k.toLowerCase()])}${k==x.selected_option?' (your answer)':''}</div>`).join('')}${x.selected_option?'':'<p class="muted">Not answered</p>'}</div>`).join('')}</div><button class="btn" id="backQuiz">Back to quizzes</button>`;$('#backQuiz').onclick=()=>go('quizzes')}
 
 views.planner=async()=>{const plans=await api('/plans');
  const form=p=>`<label>Title</label><input name="title" required value="${esc(p?.title)}"><label>Subject</label><select name="subject_id">${subOpts(p?.subject_id)}</select><label>Description</label><input name="description" value="${esc(p?.description)}"><label>Date</label><input type="date" name="plan_date" required value="${p?.plan_date||fmtD(new Date())}"><div class="row"><div><label>Start</label><input type="time" name="start_time" required value="${(p?.start_time||'09:00').slice(0,5)}"></div><div><label>End</label><input type="time" name="end_time" required value="${(p?.end_time||'10:00').slice(0,5)}"></div></div><label>Status</label><select name="status">${['pending','in_progress','completed'].map(s=>`<option${p?.status==s?' selected':''}>${s}</option>`).join('')}</select>`;
@@ -93,11 +197,25 @@ views.progress=async()=>{const p=await api('/progress');const wk=[];for(let n=6;
  chart('c2',{type:'bar',data:{labels:p.subjects.map(s=>s.subject_name),datasets:[{label:'Minutes',data:p.subjects.map(s=>+s.minutes),backgroundColor:'#16a34a'}]}});
  chart('c3',{type:'line',data:{labels:p.monthly.map(m=>m.month),datasets:[{label:'Avg %',data:p.monthly.map(m=>+m.avg_score),borderColor:'#d97706'}]},options:{scales:{y:{min:0,max:100}}}})};
 
-views.assistant=async()=>{const h=await api('/ai/history');
- V().innerHTML=`<div class="row"><h2>AI Study Assistant</h2><button class="btn sm red" id="cl">Clear chat</button></div><div class="card"><div class="chat" id="ch">${h.map(m=>`<div class="msg ${m.role}">${esc(m.message)}</div>`).join('')||'<p class="empty">Ask me to explain a topic, summarise notes, or create practice questions.</p>'}</div>
- <form id="cf" class="row" style="margin-top:1rem;flex-wrap:nowrap"><input id="ci" placeholder="Ask a question…" required style="margin:0"><button class="btn">Send</button></form></div>`;
+views.assistant=async()=>{
+ const h=await api('/ai/history');
+ const modes=['Explain Topic','Exam Preparation','Code Helper','Short Notes','Viva Preparation','Practice Mode'];
+ V().innerHTML=`<div class="row"><div><h2>AI Study Assistant</h2><p class="muted">Get help with subjects, coding, notes, exams and viva preparation.</p></div><button class="btn sm red" id="cl">Clear chat</button></div>
+ <div class="card"><label for="studyMode">Study mode</label><select id="studyMode">${modes.map(m=>`<option>${m}</option>`).join('')}</select>
+ <div class="chat" id="ch">${h.map(m=>`<div class="msg ${m.role}"><b>${m.role==='user'?'You':'Study Assistant'}</b><div>${esc(m.message).replace(/\n/g,'<br>')}</div></div>`).join('')||'<p class="empty">Hello! Ask me to explain a topic, debug code, prepare short notes or practise viva questions.</p>'}</div>
+ <form id="cf" class="row" style="margin-top:1rem;flex-wrap:nowrap"><input id="ci" placeholder="Type your study question…" required maxlength="4000" style="margin:0"><button class="btn" id="sendAI">Send</button></form>
+ <p class="muted" style="margin:.6rem 0 0">AI responses may need checking against your class notes and textbook.</p></div>`;
  const ch=$('#ch');ch.scrollTop=ch.scrollHeight;
  $('#cl').onclick=()=>ask(async()=>{await api('/ai/history','DELETE');views.assistant()},'Clear all chat history?');
- $('#cf').onsubmit=async e=>{e.preventDefault();const m=$('#ci').value;$('#ci').value='';ch.insertAdjacentHTML('beforeend',`<div class="msg user">${esc(m)}</div><div class="msg assistant" id="th">Thinking…</div>`);ch.scrollTop=ch.scrollHeight;
-  try{const r=await api('/ai/chat','POST',{message:m});$('#th').textContent=r.reply}catch(x){$('#th').textContent='⚠️ '+x.message}ch.scrollTop=ch.scrollHeight}};
+ $('#cf').onsubmit=async e=>{
+  e.preventDefault();const input=$('#ci'),send=$('#sendAI'),m=input.value.trim();if(!m)return;
+  const mode=$('#studyMode').value;input.value='';input.disabled=true;send.disabled=true;
+  const user=document.createElement('div');user.className='msg user';user.innerHTML='<b>You</b>';const ut=document.createElement('div');ut.textContent=m;user.append(ut);ch.append(user);
+  const answer=document.createElement('div');answer.className='msg assistant';answer.innerHTML='<b>Study Assistant</b>';const at=document.createElement('div');at.textContent='Thinking…';answer.append(at);ch.append(answer);ch.scrollTop=ch.scrollHeight;
+  try{const r=await api('/ai/chat','POST',{message:m,mode});at.textContent=r.reply}
+  catch(x){at.textContent='⚠️ '+x.message}
+  finally{input.disabled=false;send.disabled=false;input.focus();ch.scrollTop=ch.scrollHeight}
+ };
+};
+
 go('dashboard');
