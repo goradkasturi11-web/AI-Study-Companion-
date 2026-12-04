@@ -734,6 +734,29 @@ app.get('/api/ai/history', auth, wrap(async (req, res) => {
   ok(res, r.reverse());
 }));
 
+// Gemini retry helper: retries temporary overload (503) and rate-limit (429) errors.
+const GEMINI_MAX_RETRIES = 3;
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function geminiFetchWithRetry(url, options) {
+  let r;
+  for (let attempt = 0; attempt <= GEMINI_MAX_RETRIES; attempt++) {
+    r = await fetch(url, options);
+    if (r.status !== 503 && r.status !== 429) return r;
+    if (attempt === GEMINI_MAX_RETRIES) break;
+
+    // Short backoff: 1s, 2s, 3s. Respect a small Retry-After hint if Gemini sends one.
+    let delay = 1000 * (attempt + 1);
+    const hint = Number(r.headers.get('retry-after'));
+    if (Number.isFinite(hint) && hint > 0) delay = Math.min(Math.max(delay, hint * 1000), 5000);
+
+    console.warn(`Gemini returned ${r.status}; retry ${attempt + 1}/${GEMINI_MAX_RETRIES} in ${delay}ms`);
+    try { await r.arrayBuffer(); } catch (_) {} // release the connection before retrying
+    await sleep(delay);
+  }
+  return r;
+}
+
 // Gemini AI Assistant
 app.post('/api/ai/chat', auth, wrap(async (req, res) => {
   const message = str(req.body.message, 4000);
@@ -769,7 +792,7 @@ app.post('/api/ai/chat', auth, wrap(async (req, res) => {
   let reply;
 
   try {
-    const r = await fetch(
+    const r = await geminiFetchWithRetry(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       {
         method: 'POST',
@@ -802,7 +825,11 @@ app.post('/api/ai/chat', auth, wrap(async (req, res) => {
       }
 
       if (r.status === 429) {
-        return fail(res, 'Gemini free-tier usage limit reached. Please wait and try again later.', 429);
+        return fail(res, 'The AI assistant is very busy right now (usage limit reached). Please wait a minute and try again.', 429);
+      }
+
+      if (r.status === 503) {
+        return fail(res, 'The AI assistant is temporarily busy. We tried a few times but could not reach it. Please try again in a moment.', 503);
       }
 
       return fail(res, 'Gemini is temporarily unavailable. Please try again later.', 502);
